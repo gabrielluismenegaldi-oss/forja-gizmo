@@ -263,6 +263,7 @@ body{font-size:12px;padding-left:2px;padding-right:2px}
       <div class="sec">
         <h3>Adicionar</h3>
         <div class="grid2" id="addBtns"></div>
+        <div id="myPartsBox" hidden><h3 style="margin:12px 0 6px">Minhas peças</h3><div class="grid2" id="myParts"></div></div>
         <div class="row" style="margin-top:8px"><label for="segIn" style="width:auto">Divisões</label><input id="segIn" type="number" min="1" max="6" value="1" title="Mais divisões dão mais vértices para esculpir"></div>
       </div>
       <div class="sec"><h3>Detalhe (polígonos)</h3>
@@ -337,7 +338,7 @@ body{font-size:12px;padding-left:2px;padding-right:2px}
       <div id="gzOpt">
         <div class="gzr" data-for="rotate"><b>Girar de</b><input id="gzR" type="number" min="0.01" step="0.01" title="Graus por giro: a bola gira em múltiplos deste valor"> °<div class="gzp"><button>0.01</button><button>1</button><button>5</button><button>10</button><button>15</button><button>45</button><button>90</button><button>180</button></div></div>
         <div class="gzr" data-for="translate"><b>Passo</b><input id="gzP" type="number" min="0.001" step="0.05" title="Liga o Imã e anda em múltiplos deste valor"><small>seta = eixo</small></div>
-        <div class="gzr" data-for="scale"><b>Passo</b><input id="gzS" type="number" min="0.001" step="0.05" title="Liga o Imã e estica em múltiplos deste valor"><small>Ctrl = dois lados</small></div>
+        <div class="gzr" data-for="scale"><b>Passo</b><input id="gzS" type="number" min="0.001" step="0.05" title="Liga o Imã e estica em múltiplos deste valor"><label class="chk" title="Ao puxar um lado, o lado oposto se move junto, na mesma medida (como Ctrl)"><input id="gzSym" type="checkbox"> Lados juntos</label><small>Ponto amarelo = todos os lados</small></div>
         <div class="gzr"><b>Espelhar</b><select id="gzMm"><option value="copy">Criar cópia</option><option value="flip">Inverter peça</option></select><span class="gzm"><button data-mir="0" style="color:#ff6a6a">X</button><button data-mir="1" style="color:#4fe070">Y</button><button data-mir="2" style="color:#6aa2ff">Z</button></span></div>
       </div>
       <div class="hint" id="vpHint">Arraste para orbitar, botão direito para mover a câmera, roda para zoom. Setas e PageUp/PageDown movem o objeto pelo Passo.</div>
@@ -404,6 +405,20 @@ body{font-size:12px;padding-left:2px;padding-right:2px}
           <div class="grid2"><button class="btn small" id="btnCopy" title="Ctrl+C">Copiar</button><button class="btn small" id="btnPaste" title="Ctrl+V: cola no mesmo lugar, com a mesma rotação, escala e cor">Colar</button></div>
           <div class="grid2"><button class="btn small" id="btnDup" title="Ctrl+D">Duplicar</button><button class="btn small danger" id="btnDel" title="Delete">Excluir</button></div>
         </div>
+      </div>
+      <div class="sec" id="posSec" hidden>
+        <h3>Posições salvas</h3>
+        <div class="row"><input id="posName" type="text" maxlength="24" placeholder="Nome da posição" aria-label="Nome da posição" style="flex:1;min-width:0"><button class="btn small" id="posSave" title="Guarda onde a seleção está agora, para voltar depois">Salvar posição</button></div>
+        <div id="posList"></div>
+        <h3 style="margin-top:12px">Salvar peça no menu</h3>
+        <div class="row"><input id="partName" type="text" maxlength="24" placeholder="Nome da peça" aria-label="Nome da peça" style="flex:1;min-width:0"><button class="btn small" id="partSave" title="Guarda a seleção em Minhas peças, no menu da esquerda">Salvar peça</button></div>
+        <div class="muted" style="font-size:11px;margin-top:6px">A peça salva aparece em Minhas peças, à esquerda, e fica disponível em qualquer projeto.</div>
+      </div>
+      <div class="sec" id="imgSec" hidden>
+        <h3>Bloco de imagem</h3>
+        <div class="grid2"><button class="btn small primary" id="imgPaste" title="Cola a imagem copiada">Colar imagem</button><button class="btn small" id="imgFile" title="Escolher um arquivo de imagem">Escolher arquivo…</button></div>
+        <input type="file" id="imgInput" accept="image/*" hidden>
+        <div class="muted" style="font-size:11px;margin-top:6px">Copie uma imagem fora do app e aperte Ctrl+V com este bloco selecionado.</div>
       </div>
     </aside>
 
@@ -615,6 +630,7 @@ class ForjaGizmo extends THREE.Object3D {
         this.sets.scale.push(grp(i, s, mk(new THREE.SphereGeometry(.12, 16, 12), COL[i]), mk(new THREE.SphereGeometry(.26, 8, 6), 0, false)));
         this.sets.rotate.push(grp(i, s, mk(new THREE.SphereGeometry(.11, 16, 12), COL[i]), mk(new THREE.SphereGeometry(.26, 8, 6), 0, false)));
       }
+      if (i === 2) { const u = grp(3, 1, mk(new THREE.SphereGeometry(.15, 16, 12), 0xffe14d), mk(new THREE.SphereGeometry(.3, 8, 6), 0, false)); u.userData.col = 0xffe14d; this.sets.scale.push(u); }
       const r = mk(new THREE.TorusGeometry(1, .012, 6, 96), COL[i]); r.userData = { ring: i, col: COL[i] }; r.quaternion.setFromUnitVectors(V(0, 0, 1), this.E[i]); this.rings.push(r); this.root.add(r);
     }
     dom.addEventListener('pointerdown', e => this.onDown(e), true);
@@ -643,9 +659,9 @@ class ForjaGizmo extends THREE.Object3D {
       const { ax: i, sg } = g.userData, on = k === md && (!this.drag || g === this.drag.h), hi = g === this.hl || (this.drag && g === this.drag.h);
       g.visible = on; if (!on) return; g.scale.setScalar(sc);
       if (k === 'translate') { g.position.copy(this.E[i]).multiplyScalar(sg * h[i]); g.quaternion.setFromUnitVectors(this.E[1], this.E[i].clone().multiplyScalar(sg)); }
-      else if (k === 'scale') g.position.copy(this.E[i]).multiplyScalar(sg * (h[i] + .3 * sc));
+      else if (k === 'scale') { if (i === 3) g.position.set((h[0] + .3 * sc) / 3, (h[1] + .3 * sc) / 3, (h[2] + .3 * sc) / 3); else g.position.copy(this.E[i]).multiplyScalar(sg * (h[i] + .3 * sc)); }
       else g.position.copy(this.E[(i + 1) % 3]).multiplyScalar(sg * R);
-      g.children.forEach(m => m.material.visible && m.material.color.setHex(hi ? 0xffe14d : g.userData.col));
+      g.children.forEach(m => m.material.visible && m.material.color.setHex(hi ? (i === 3 ? 0xffffff : 0xffe14d) : g.userData.col));
     });
     this.rings.forEach((r, i) => { r.visible = md === 'rotate' && (!this.drag || this.drag.i === i); r.scale.setScalar(R); r.material.color.setHex(this.hl && this.hl.userData.ax === i || this.drag && this.drag.i === i ? 0xffe14d : r.userData.col); });
   }
@@ -660,7 +676,7 @@ class ForjaGizmo extends THREE.Object3D {
   lineT(e, O, a) { const r = this.ray(e), w = O.clone().sub(r.origin), b = a.dot(r.direction), den = 1 - b * b; if (den < 1e-3) return null; return (b * r.direction.dot(w) - a.dot(w)) / den; }
   onDown(e) {
     if (e.button !== 0) return; const g = this.pick(e); if (!g) return; e.stopImmediatePropagation(); e.preventDefault();
-    const { ax: i, sg } = g.userData, fr = this.fr, a = fr.a[i].clone(), O = (this.mode === 'rotate' ? fr.P : fr.O).clone(), d = { h: g, i, sg, M0: this.target.matrixWorld.clone(), a, O, tot: 0, prev: 0, x0: e.clientX, y0: e.clientY };
+    const { ax: i, sg } = g.userData, fr = this.fr, a = (i === 3 ? g.getWorldPosition(new THREE.Vector3()).sub(fr.O) : fr.a[i]).clone().normalize(), O = (this.mode === 'rotate' ? fr.P : fr.O).clone(), d = { fr0: fr, L0: i === 3 ? Math.max(g.getWorldPosition(new THREE.Vector3()).distanceTo(fr.O), 1e-3) : 0, h: g, i, sg, M0: this.target.matrixWorld.clone(), a, O, tot: 0, prev: 0, x0: e.clientX, y0: e.clientY };
     if (this.mode === 'rotate') {
       const r = this.ray(e); d.tan = Math.abs(r.direction.dot(a)) < 0.25; const B = g.getWorldPosition(new THREE.Vector3());
       if (d.tan) { const pr = v => { const p = v.clone().project(this.cam), rc = this.dom.getBoundingClientRect(); return new THREE.Vector2(p.x * rc.width / 2, -p.y * rc.height / 2); }, T = a.clone().cross(B.clone().sub(O)).normalize(), pB = pr(B); d.tdir = pr(B.clone().addScaledVector(T, .1)).sub(pB).normalize(); d.rpx = Math.max(pB.distanceTo(pr(O)), 40); }
@@ -669,7 +685,7 @@ class ForjaGizmo extends THREE.Object3D {
     this.drag = d; this.fr = { ...fr }; this.axis = this.mode + i; this.dispatchEvent({ type: 'dragging-changed', value: true });
   }
   onDrag(e) {
-    const d = this.drag, i = d.i, M0 = d.M0, fr = this.fr, K = (n, x) => n.toFixed(x); let Mn, txt;
+    const d = this.drag, i = d.i, M0 = d.M0, fr = d.fr0 || this.fr, K = (n, x) => n.toFixed(x); let Mn, txt;
     if (this.mode === 'translate') {
       const t = this.lineT(e, fr.O, d.a); if (t == null) return; let v = t - d.t0; const st = S.snap ? S.steps.p : 0; if (st) v = Math.round(v / st) * st;
       Mn = new THREE.Matrix4().makeTranslation(d.a.x * v, d.a.y * v, d.a.z * v).multiply(M0); txt = (v >= 0 ? '+' : '') + K(v, 3);
@@ -682,9 +698,13 @@ class ForjaGizmo extends THREE.Object3D {
       let ang = d.tot; const st = S.steps.r * Math.PI / 180; if (st > 0) ang = Math.round(ang / st) * st;
       const m = new THREE.Matrix4().makeTranslation(d.O.x, d.O.y, d.O.z).multiply(new THREE.Matrix4().makeRotationAxis(d.a, ang)).multiply(new THREE.Matrix4().makeTranslation(-d.O.x, -d.O.y, -d.O.z));
       Mn = m.multiply(M0); txt = (ang >= 0 ? '+' : '') + K(ang * 180 / Math.PI, 2) + '°';
+    } else if (i === 3) {
+      const t = this.lineT(e, d.O, d.a); if (t == null) return; let v = t - d.t0; const st = S.snap ? S.steps.s : 0; if (st) v = Math.round(v / st) * st;
+      const k = Math.max((d.L0 + v) / d.L0, 0.001), O = d.O;
+      Mn = new THREE.Matrix4().makeTranslation(O.x, O.y, O.z).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-O.x, -O.y, -O.z)).multiply(M0); txt = 'Escala ×' + K(k, 3);
     } else {
       const t = this.lineT(e, fr.O, d.a); if (t == null) return; let v = (t - d.t0) * d.sg; const st = S.snap ? S.steps.s : 0; if (st) v = Math.round(v / st) * st;
-      const sym = e.ctrlKey || e.altKey, W0 = 2 * fr.h[i], W = Math.max(W0 + (sym ? 2 : 1) * v, 1e-3), k = W / W0, lb = fr.lb;
+      const sym = e.ctrlKey || e.altKey || !!S.symScale, W0 = 2 * fr.h[i], W = Math.max(W0 + (sym ? 2 : 1) * v, 1e-3), k = W / W0, lb = fr.lb;
       const o = sym ? (lb.min.getComponent(i) + lb.max.getComponent(i)) / 2 : (d.sg > 0 ? lb.min.getComponent(i) : lb.max.getComponent(i)), col = new THREE.Vector3().setFromMatrixColumn(M0, i).multiplyScalar(-o * (k - 1));
       const sc = [1, 1, 1]; sc[i] = k; Mn = new THREE.Matrix4().makeTranslation(col.x, col.y, col.z).multiply(M0).multiply(new THREE.Matrix4().makeScale(sc[0], sc[1], sc[2])); txt = 'Tamanho ' + K(W, 3);
     }
@@ -715,7 +735,7 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', appl
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 const HINT = 'Arraste para orbitar, botão direito para mover a câmera, roda para zoom. Setas e PageUp/PageDown movem o objeto pelo Passo.';
-const S = { nextId: 1, mode: 'model', tool: 'translate', space: 'world', snap: false, sel: null, multi: [], edit: null,
+const S = { poses: [], nextId: 1, mode: 'model', tool: 'translate', space: 'world', snap: false, sel: null, multi: [], edit: null,
   clips: [], clipIdx: 0, frame: 0, ft: 0, playing: false, autokey: true, seg: 1, steps: { p: 0.1, r: 5, s: 0.1 } };
 const undoStack = [], redoStack = [];
 const texCache = new Map();
@@ -774,7 +794,7 @@ function removeObject(o) {
 }
 function cloneObject(o, parent) {
   const c = createObject(o.userData.kind, { name: o.name, color: o.material ? '#' + o.material.color.getHexString() : null, seg: o.userData.seg, parent });
-  applyX(c, o.userData.base); c.userData.base = capture(c); c.visible = o.visible; c.userData.seg0 = o.userData.seg0;
+  applyX(c, o.userData.base); c.userData.base = capture(c); c.visible = o.visible; c.userData.seg0 = o.userData.seg0; if (o.userData.imgBlock) c.userData.imgBlock = true;
   if (o.isMesh) { c.material.copy(o.material); styleMat(c); if (o.userData.neg) { c.userData.neg = true; negVisual(c); } }
   if (o.isMesh) {
     if (o.userData.edited) { c.geometry.dispose(); c.geometry = o.geometry.clone(); c.userData.edited = true; }
@@ -911,6 +931,24 @@ function marqueeHits(x0, y0, x1, y1, r) {
     if (!o.isMesh) { if (inside(o.getWorldPosition(new THREE.Vector3()))) found.add(o); return; }
     if (!solid) { const pa = o.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 500)), w = new THREE.Vector3(); for (let i = 0; i < pa.count; i += st) { w.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (inside(w)) { found.add(o); break; } } }
   });
+  if (solid) { /* peças escondidas dentro de outras peças achadas também entram */
+    const lp = new THREE.Vector3(), inv = new Map(), invOf = m => { let x = inv.get(m); if (!x) inv.set(m, x = m.matrixWorld.clone().invert()); return x; };
+    const ctr = o => { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); return o.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(o.matrixWorld); };
+    const isIn = (pt, m) => {
+      const g = m.geometry; if (!g) return false; if (!g.boundingBox) g.computeBoundingBox();
+      lp.copy(pt).applyMatrix4(invOf(m));
+      if (m.userData.kind === 'sphere' && !m.userData.edited) return lp.length() <= 0.5;
+      return g.boundingBox.containsPoint(lp);
+    };
+    const cand = objs().filter(o => o.isMesh && o.geometry && visibleDeep(o) && !found.has(o) && inside(ctr(o)));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const o of cand) {
+        if (found.has(o)) continue; const c = ctr(o);
+        for (const f of found) if (f !== o && f.isMesh && isIn(c, f)) { found.add(o); grew = true; break; }
+      }
+    }
+  }
   return [...found];
 }
 vp.addEventListener('pointerdown', ev => {
@@ -1397,6 +1435,10 @@ function showHelp() {
     ['Pegar uma parte', 'Selecione o modelo, aperte Tab, depois 3 (faces), B (caixa) e arraste. P separa a parte em outro objeto.'],
     ['Girar no cotovelo', 'Selecione os vértices do cotovelo e use Pivô aqui. Depois escolha o Pai da peça na lista à direita.'],
     ['Suavizar formas', 'O liga a edição proporcional. A roda do mouse muda o raio enquanto você arrasta.'],
+    ['Escalar com simetria', 'Na ferramenta Escalar, marque Lados juntos para que puxar um lado mexa o lado oposto na mesma medida (ou segure Ctrl). O ponto amarelo no meio das três bolas muda todos os lados ao mesmo tempo, mantendo a proporção.'],
+    ['Posições salvas', 'Selecione uma ou mais peças, escreva um nome em Posições salvas (painel da direita) e clique em Salvar posição. Mexa à vontade e clique em Voltar para a seleção retornar àquele lugar, com a mesma rotação e escala. Peças unidas viram uma só e funcionam igual.'],
+    ['Minhas peças', 'Selecione uma peça (ou várias), escreva um nome em Salvar peça no menu e clique em Salvar peça. Ela aparece em Minhas peças, no menu da esquerda, e vale para qualquer projeto. O × ao lado exclui.'],
+    ['Bloco de imagem', 'Clique em Bloco de imagem no menu da esquerda, copie uma imagem fora do app e aperte Ctrl+V com o bloco selecionado. Com nada selecionado, Ctrl+V cria um bloco novo com a imagem.'],
     ['Cortar uma peça', 'Crie uma forma, clique em Eliminar para ela virar negativa (fica vermelha e transparente), posicione sobre a outra, selecione as duas e clique em Unir. A área em comum é removida. Peças negativas não vão para a exportação.'],
     ['Selecionar várias', 'Segure Shift e arraste no viewport para criar uma área de seleção. Shift+clique soma ou tira uma peça. Alt+Shift tira da seleção. A seleciona tudo, Alt+A limpa.'],
     ['Visual PS1 e PS2', 'O seletor Visual no topo reduz triângulos e textura. Original desfaz.'],
@@ -1453,11 +1495,11 @@ function serializeModel() {
   const list = objs(), names = new Map(list.map(o => [o.userData.id, o.name]));
   const q2e = q => { const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(q)); return [r5(deg(e.x)), r5(deg(e.y)), r5(deg(e.z))]; };
   return {
-    detail: S.detail,
+    detail: S.detail, poses: S.poses,
     objects: list.map(o => {
       const b = o.userData.base;
       return {
-        name: o.name, kind: o.userData.kind, divisions: o.userData.seg,
+        name: o.name, kind: o.userData.kind, divisions: o.userData.seg, imgBlock: !!o.userData.imgBlock,
         parent: o.parent === world ? null : o.parent.name, visible: o.visible,
         color: o.isMesh ? '#' + o.material.color.getHexString() : null,
         position: b.p.map(r5), rotationDegrees: q2e(b.q), quaternion: b.q.map(r5), scale: b.s.map(r5),
@@ -1476,11 +1518,12 @@ function serializeModel() {
 function restoreModel(m, keepSel) {
   exitEdit(); transform.detach(); S.playing = false; setPlayLabel();
   [...world.children].forEach(c => { c.traverse(x => { if (x.geometry && !x.userData.helper) x.geometry.dispose(); }); world.remove(c); });
+  S.poses = (m.poses || []).map(q => ({ name: String(q.name), items: (q.items || []).map(i => ({ n: i.n, p: i.p, q: i.q, s: i.s })) }));
   S.nextId = 1; S.detail = m.detail || 1; detV = S.detail; $('#detR').value = 50 + 50 * Math.log(S.detail) / Math.log(4);
   const made = new Map();
   (m.objects || []).forEach(d => {
     const o = createObject(d.kind, { name: d.name, color: d.color, seg: d.divisions || 1, parent: d.parent ? made.get(d.parent) : world });
-    o.name = d.name;
+    o.name = d.name; if (d.imgBlock) o.userData.imgBlock = true;
     o.position.fromArray(d.position); o.quaternion.fromArray(d.quaternion); o.scale.fromArray(d.scale);
     o.userData.base = capture(o); o.visible = d.visible !== false; if (d.negative) { o.userData.neg = true; negVisual(o); }
     if (d.geometry && o.isMesh) {
@@ -1707,7 +1750,7 @@ function syncProps(full) {
   });
   P_[id].addEventListener('change', () => { commit(); renderTimeline(); });
 });
-P_.pName.addEventListener('change', () => { const o = S.sel; if (!o) return; o.name = uniqueName(P_.pName.value, o); P_.pName.value = o.name; renderOutliner(); renderTimeline(); commit(); });
+P_.pName.addEventListener('change', () => { const o = S.sel; if (!o) return; const old = o.name; o.name = uniqueName(P_.pName.value, o); P_.pName.value = o.name; S.poses.forEach(ps => ps.items.forEach(i => { if (i.n === old) i.n = o.name; })); renderOutliner(); renderTimeline(); renderPosSec(); commit(); });
 const paint = hex => S.multi.forEach(o => { if (o.isMesh) { o.material.color.set(hex); negVisual(o); } });
 P_.pColor.addEventListener('input', () => paint(P_.pColor.value));
 $('#mColor').addEventListener('input', e => paint(e.target.value));
@@ -2257,12 +2300,12 @@ const SV = {
   db: null,
   open() {
     return this.db || (this.db = new Promise((res, rej) => {
-      const r = indexedDB.open('forja-saves', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('saves', { keyPath: 'name' });
+      const r = indexedDB.open('forja-saves', 2);
+      r.onupgradeneeded = () => { const d = r.result; ['saves', 'parts'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'name' }); }); };
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     }));
   },
-  async tx(mode, fn) { const d = await this.open(); return new Promise((res, rej) => { const t = d.transaction('saves', mode), q = fn(t.objectStore('saves')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
+  async tx(mode, fn, store = 'saves') { const d = await this.open(); return new Promise((res, rej) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
   put(rec) { return this.tx('readwrite', st => st.put(rec)); },
   get(name) { return this.tx('readonly', st => st.get(name)); },
   del(name) { return this.tx('readwrite', st => st.delete(name)); },
@@ -2297,6 +2340,155 @@ async function openSaves() {
 }
 $('#btnSave').onclick = saveProjectFile;
 $('#btnSaves').onclick = openSaves;
+try { S.symScale = localStorage.getItem('forja.sym') === '1'; } catch (e) { S.symScale = false; }
+$('#gzSym').checked = !!S.symScale;
+$('#gzSym').onchange = e => { S.symScale = e.target.checked; try { localStorage.setItem('forja.sym', S.symScale ? '1' : '0'); } catch (err) { /* ok */ } };
+/* ---------- posições salvas ---------- */
+function savePose() {
+  const L = S.multi.filter(o => o.parent); if (!L.length) { toast('Selecione uma peça primeiro.'); return; }
+  const name = $('#posName').value.trim().slice(0, 24) || 'Posição ' + (S.poses.length + 1);
+  let ps = S.poses.find(q => q.name === name); if (!ps) S.poses.push(ps = { name, items: [] });
+  L.forEach(o => { const x = capture(o), it = { n: o.name, p: x.p.map(r5), q: x.q.map(r5), s: x.s.map(r5) }, i = ps.items.findIndex(e => e.n === o.name); if (i >= 0) ps.items[i] = it; else ps.items.push(it); });
+  $('#posName').value = ''; renderPosSec(); commit();
+  toast('Posição "' + name + '" salva para ' + (L.length > 1 ? L.length + ' peças.' : L[0].name + '.'));
+}
+function goPose(ps) {
+  const L = S.multi.filter(o => o.parent), its = ps.items.filter(it => L.some(o => o.name === it.n));
+  if (!its.length) { toast('Selecione as peças desta posição.'); return; }
+  its.forEach(it => { const o = byName(it.n); if (!o) return; applyX(o, it); if (S.mode === 'model') o.userData.base = capture(o); else if (S.mode === 'anim' && S.autokey) autoKey(o); });
+  world.updateMatrixWorld(true); updateGizmo(); syncProps(true); renderTimeline(); commit();
+  toast('Voltou para "' + ps.name + '".');
+}
+function renderPosSec() {
+  const L = S.multi.filter(o => o.parent), sec = $('#posSec'), im = $('#imgSec');
+  sec.hidden = !L.length || !!S.edit; im.hidden = !(S.sel && S.sel.userData.imgBlock && S.multi.length === 1 && !S.edit);
+  if (sec.hidden) return;
+  const box = $('#posList'); box.innerHTML = '';
+  const mine = S.poses.filter(ps => ps.items.some(it => L.some(o => o.name === it.n)));
+  if (!mine.length) box.append(h('div', { class: 'muted', style: 'font-size:11px;margin:6px 0', text: 'Nenhuma posição salva para esta seleção.' }));
+  mine.forEach(ps => box.append(h('div', { style: 'display:flex;gap:4px;margin:6px 0;align-items:center' },
+    h('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: ps.name, text: ps.name + (ps.items.length > 1 ? ' (' + ps.items.length + ' peças)' : '') }),
+    h('button', { class: 'btn small primary', text: 'Voltar', title: 'Leva a seleção de volta para esta posição', onclick: () => goPose(ps) }),
+    h('button', { class: 'btn small danger', text: '×', title: 'Apagar esta posição', 'aria-label': 'Apagar ' + ps.name, onclick: () => { S.poses.splice(S.poses.indexOf(ps), 1); renderPosSec(); commit(); } }))));
+}
+{ const _sp = syncProps; syncProps = function (full) { _sp(full); if (full !== false) renderPosSec(); }; }
+$('#posSave').onclick = savePose;
+$('#posName').addEventListener('keydown', e => { if (e.key === 'Enter') savePose(); });
+
+/* ---------- minhas peças (menu da esquerda) ---------- */
+function partData(o) {
+  const b = o.userData.base, d = {
+    name: o.name, kind: o.userData.kind, divisions: o.userData.seg, imgBlock: !!o.userData.imgBlock,
+    color: o.isMesh ? '#' + o.material.color.getHexString() : null, visible: o.visible,
+    position: b.p.map(r5), quaternion: b.q.map(r5), scale: b.s.map(r5),
+    geometry: o.userData.edited ? { position: Array.from(o.geometry.attributes.position.array, r5), uv: o.geometry.attributes.uv ? Array.from(o.geometry.attributes.uv.array, r5) : null } : null,
+    texture: (o.userData.mat && o.userData.texData === matURL(o.userData.mat)) ? null : (o.userData.texData || null), material: o.userData.mat || null, texRep: o.userData.texRep || 1,
+    seg0: o.userData.seg0, negative: !!o.userData.neg, parm: o.userData.paramSig !== undefined && gsum(o.geometry) === o.userData.paramSig ? 1 : 0, children: []
+  };
+  o.children.forEach(c => { if (c.userData.id) d.children.push(partData(c)); });
+  return d;
+}
+function partBuild(d, parent) {
+  const o = createObject(d.kind, { name: d.name, color: d.color, seg: d.divisions || 1, parent });
+  o.position.fromArray(d.position); o.quaternion.fromArray(d.quaternion); o.scale.fromArray(d.scale);
+  o.userData.base = capture(o); o.visible = d.visible !== false; if (d.imgBlock) o.userData.imgBlock = true;
+  if (d.negative) { o.userData.neg = true; negVisual(o); }
+  if (d.geometry && o.isMesh) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(d.geometry.position, 3));
+    if (d.geometry.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.geometry.uv, 2));
+    g.computeVertexNormals(); o.geometry.dispose(); o.geometry = g; o.userData.edited = true;
+  }
+  if (d.seg0) o.userData.seg0 = d.seg0;
+  if (d.parm && o.isMesh) o.userData.paramSig = gsum(o.geometry);
+  const rp = d.texRep || 1; o.userData.texRep = rp;
+  if (d.material && MATD[d.material]) applyMatTo(o, d.material, { keepColor: true, rep: rp });
+  if (d.texture) setTexture(o, d.texture);
+  (d.children || []).forEach(c => partBuild(c, o));
+  return o;
+}
+async function savePart() {
+  const L = selRoots(), name = $('#partName').value.trim().slice(0, 24);
+  if (!L.length) { toast('Selecione uma peça primeiro.'); return; }
+  if (S.mode !== 'model' || S.edit) { toast('Volte para Modelar (fora do modo de edição) para salvar a peça.'); return; }
+  if (!name) { toast('Escreva um nome para a peça.'); $('#partName').focus(); return; }
+  world.updateMatrixWorld(true);
+  const c = new THREE.Vector3(), t = new THREE.Vector3(); L.forEach(o => c.add(o.getWorldPosition(t))); c.divideScalar(L.length);
+  const roots = L.map(o => {
+    o.userData.base = capture(o);
+    const d = partData(o), m = o.matrixWorld.clone(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    m.elements[12] -= c.x; m.elements[14] -= c.z; m.decompose(p, q, sc);
+    d.position = p.toArray().map(r5); d.quaternion = q.toArray().map(r5); d.scale = sc.toArray().map(r5); return d;
+  });
+  try { await SV.tx('readwrite', st => st.put({ name, saved: Date.now(), roots }), 'parts'); }
+  catch (e) { toast('Não consegui guardar a peça neste navegador.'); return; }
+  $('#partName').value = ''; await renderParts(); toast('Peça "' + name + '" salva em Minhas peças, no menu da esquerda.', 3600);
+}
+function addPart(rec) {
+  if (S.mode !== 'model' || S.edit) { toast('Volte para Modelar (fora do modo de edição) para adicionar peças.'); return; }
+  const made = rec.roots.map(d => { const o = partBuild(d, world); o.userData.base = capture(o); return o; });
+  made.length === 1 ? select(made[0]) : selectMany(made); renderOutliner(); detLabel(); commit();
+}
+async function renderParts() {
+  let list = []; try { list = await SV.tx('readonly', st => st.getAll(), 'parts') || []; } catch (e) { /* sem IndexedDB */ }
+  list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const box = $('#myParts'); box.innerHTML = ''; $('#myPartsBox').hidden = !list.length;
+  list.forEach(r => box.append(h('div', { style: 'display:flex;gap:4px;grid-column:1/-1' },
+    h('button', { class: 'btn small', style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: r.name, title: 'Adicionar ' + r.name, onclick: () => addPart(r) }),
+    h('button', { class: 'btn small danger', text: '×', title: 'Excluir esta peça do menu', 'aria-label': 'Excluir ' + r.name, onclick: async () => { try { await SV.tx('readwrite', st => st.delete(r.name), 'parts'); } catch (e) { /* ok */ } renderParts(); toast('Peça excluída do menu.'); } }))));
+}
+$('#partSave').onclick = savePart;
+$('#partName').addEventListener('keydown', e => { if (e.key === 'Enter') savePart(); });
+renderParts();
+
+/* ---------- bloco de imagem ---------- */
+function readImage(file) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(u);
+      const draw = m => { const k = Math.min(1, m / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), ht = Math.max(1, Math.round(im.height * k)), c = document.createElement('canvas'); c.width = w; c.height = ht; c.getContext('2d').drawImage(im, 0, 0, w, ht); return { url: c.toDataURL('image/png'), w, ht }; };
+      let out = draw(512); if (out.url.length > 900000) out = draw(256); res(out);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('imagem inválida')); }; im.src = u;
+  });
+}
+async function useImageFile(file) {
+  if (S.mode !== 'model' || S.edit) { toast('Volte para Modelar (fora do modo de edição) para colocar imagens.'); return; }
+  let r; try { r = await readImage(file); } catch (e) { toast('Não consegui ler essa imagem.'); return; }
+  const a = r.w / r.ht; let o = S.sel && S.sel.userData.imgBlock && S.multi.length === 1 ? S.sel : null, fresh = !o;
+  if (fresh) { o = createObject('box', { name: 'Imagem', color: '#ffffff', pos: [0, 0.5, 0] }); o.userData.imgBlock = true; o.scale.set(a >= 1 ? 1 : a, 1, 0.05); }
+  o.scale.y = Math.max(0.0001, o.scale.x / a); if (fresh) o.position.y = o.scale.y / 2;
+  o.userData.base = capture(o); o.userData.texRep = 1; setTexture(o, r.url);
+  select(o); renderOutliner(); commit(); toast(fresh ? 'Bloco de imagem criado.' : 'Imagem trocada.');
+}
+function placeholderImg() {
+  const c = document.createElement('canvas'); c.width = c.height = 192; const x = c.getContext('2d');
+  x.fillStyle = '#d9dee8'; x.fillRect(0, 0, 192, 192); x.strokeStyle = '#7b879c'; x.lineWidth = 4; x.setLineDash([12, 8]); x.strokeRect(8, 8, 176, 176);
+  x.fillStyle = '#4a5468'; x.font = 'bold 20px sans-serif'; x.textAlign = 'center'; x.fillText('Cole uma imagem', 96, 92); x.font = '16px sans-serif'; x.fillText('Ctrl+V', 96, 118);
+  return c.toDataURL('image/png');
+}
+$('#addBtns').append(h('button', { class: 'btn small', style: 'grid-column:1/-1', text: 'Bloco de imagem', title: 'Bloco para colar uma imagem. Copie a imagem fora do app e aperte Ctrl+V com o bloco selecionado.', onclick: () => {
+  if (S.mode !== 'model' || S.edit) { toast('Volte para Modelar (fora do modo de edição) para adicionar o bloco.'); return; }
+  const o = createObject('box', { name: 'Imagem', color: '#ffffff', pos: [0, 0.5, 0] }); o.userData.imgBlock = true; o.scale.set(1, 1, 0.05); o.userData.base = capture(o);
+  setTexture(o, placeholderImg()); select(o); commit(); toast('Bloco de imagem criado. Copie uma imagem e aperte Ctrl+V.', 4200);
+} }));
+window.addEventListener('paste', async e => {
+  if (typing(e) || !$('#modal').hidden || S.mode === 'pixel') return;
+  const it = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.kind === 'file' && i.type.startsWith('image/'));
+  e.preventDefault();
+  if (it && it.getAsFile()) await useImageFile(it.getAsFile()); else pasteClip();
+});
+$('#imgFile').onclick = () => $('#imgInput').click();
+$('#imgInput').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await useImageFile(f); };
+$('#imgPaste').onclick = async () => {
+  try {
+    for (const item of await navigator.clipboard.read()) { const ty = item.types.find(t => t.startsWith('image/')); if (ty) { await useImageFile(await item.getType(ty)); return; } }
+    toast('Não achei imagem copiada. Copie uma imagem e tente de novo.');
+  } catch (err) { toast('O navegador não deixou ler a área de transferência. Aperte Ctrl+V com o bloco selecionado.', 4800); }
+};
+renderPosSec();
+
 window.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
     e.preventDefault(); if ($('#modal').hidden) saveProjectFile();
@@ -2364,7 +2556,7 @@ window.addEventListener('keydown', e => {
   if (S.edit && editKey(e, k, mod)) { e.preventDefault(); return; }
   if (mod && k === 'c') { e.preventDefault(); copySel(); return; }
   if (mod && k === 'x') { e.preventDefault(); if (copySel()) delSel(); return; }
-  if (mod && k === 'v') { e.preventDefault(); pasteClip(); return; }
+  if (mod && k === 'v') return; /* tratado no evento paste: imagem ou peça copiada */
   if (mod && k === 'd') { e.preventDefault(); dupSel(); return; }
   if (mod) return;
   if (k === 'q') setTool('none'); else if (k === 'w') setTool('translate'); else if (k === 'e') setTool('rotate'); else if (k === 's') setTool('scale'); else if (k === 'g') setTool('translate'); else if (k === 'r') setTool('rotate');
