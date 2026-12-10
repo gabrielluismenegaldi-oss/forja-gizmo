@@ -337,6 +337,7 @@ body{font-size:12px;padding-left:2px;padding-right:2px}
       <div id="stats"></div>
       <div id="gzOpt">
         <div class="gzr" data-for="rotate"><b>Girar de</b><input id="gzR" type="number" min="0.01" step="0.01" title="Graus por giro: a bola gira em múltiplos deste valor"> °<div class="gzp"><button>0.01</button><button>1</button><button>5</button><button>10</button><button>15</button><button>45</button><button>90</button><button>180</button></div></div>
+        <div class="gzr" data-for="rotate"><b>Girar em torno de</b><select id="gzPv" aria-label="Ponto de giro" title="Ponto em volta do qual a peça gira"><option value="origin">Origem da peça</option><option value="mass">Centro de massa</option><option value="ends">Meio entre as pontas</option><option value="custom">Ponto escolhido</option></select><button class="btn small" id="gzPvPick" title="Clique no modelo ou no chão para marcar o ponto de giro">Escolher ponto</button></div>
         <div class="gzr" data-for="translate"><b>Passo</b><input id="gzP" type="number" min="0.001" step="0.05" title="Liga o Imã e anda em múltiplos deste valor"><small>seta = eixo</small></div>
         <div class="gzr" data-for="scale"><b>Passo</b><input id="gzS" type="number" min="0.001" step="0.05" title="Liga o Imã e estica em múltiplos deste valor"><label class="chk" title="Ao puxar um lado, o lado oposto se move junto, na mesma medida (como Ctrl)"><input id="gzSym" type="checkbox"> Lados juntos</label><small>Ponto amarelo = todos os lados</small></div>
         <div class="gzr"><b>Espelhar</b><select id="gzMm"><option value="copy">Criar cópia</option><option value="flip">Inverter peça</option></select><span class="gzm"><button data-mir="0" style="color:#ff6a6a">X</button><button data-mir="1" style="color:#4fe070">Y</button><button data-mir="2" style="color:#6aa2ff">Z</button></span></div>
@@ -375,6 +376,7 @@ body{font-size:12px;padding-left:2px;padding-right:2px}
         <div class="sec" id="boolSec">
           <h3>Booleana</h3>
           <button class="btn small" id="pNeg" title="Peça negativa: ao unir com outra peça, tira dela a área em que as duas se sobrepõem">Eliminar (peça negativa)</button>
+          <button class="btn small" id="pRam" style="margin-top:6px" hidden title="Mostra as peças que foram unidas, para você soltar só uma delas">Ramificações</button>
           <div class="muted" style="font-size:11px;margin-top:6px">Marque como negativa, selecione junto com a peça que quer cortar (Shift + arrastar) e clique em Unir.</div>
         </div>
         <div class="sec">
@@ -405,6 +407,13 @@ body{font-size:12px;padding-left:2px;padding-right:2px}
           <div class="grid2"><button class="btn small" id="btnCopy" title="Ctrl+C">Copiar</button><button class="btn small" id="btnPaste" title="Ctrl+V: cola no mesmo lugar, com a mesma rotação, escala e cor">Colar</button></div>
           <div class="grid2"><button class="btn small" id="btnDup" title="Ctrl+D">Duplicar</button><button class="btn small danger" id="btnDel" title="Delete">Excluir</button></div>
         </div>
+      </div>
+      <div class="sec" id="ramSec" hidden>
+        <h3>Ramificações</h3>
+        <div class="muted" style="font-size:11px;margin-bottom:6px">Esta peça é uma união. Clique numa parte no modelo (ou na lista) para escolher.</div>
+        <div id="ramList"></div>
+        <div class="grid2" style="margin-top:6px"><button class="btn small primary" id="ramDetach" hidden>Desunir</button><button class="btn small" id="ramAll" title="Volta todas as peças originais">Desunir tudo</button></div>
+        <button class="btn small" id="ramExit" style="margin-top:6px">Fechar ramificações</button>
       </div>
       <div class="sec" id="posSec" hidden>
         <h3>Posições salvas</h3>
@@ -633,6 +642,7 @@ class ForjaGizmo extends THREE.Object3D {
       if (i === 2) { const u = grp(3, 1, mk(new THREE.SphereGeometry(.15, 16, 12), 0xffe14d), mk(new THREE.SphereGeometry(.3, 8, 6), 0, false)); u.userData.col = 0xffe14d; this.sets.scale.push(u); }
       const r = mk(new THREE.TorusGeometry(1, .012, 6, 96), COL[i]); r.userData = { ring: i, col: COL[i] }; r.quaternion.setFromUnitVectors(V(0, 0, 1), this.E[i]); this.rings.push(r); this.root.add(r);
     }
+    this.pvDot = mk(new THREE.SphereGeometry(.05, 10, 8), 0xffe14d); this.root.add(this.pvDot);
     dom.addEventListener('pointerdown', e => this.onDown(e), true);
     addEventListener('pointermove', e => { if (this.drag) this.onDrag(e); else if (e.target === dom) this.hover(e); });
     addEventListener('pointerup', () => this.onUp());
@@ -652,8 +662,9 @@ class ForjaGizmo extends THREE.Object3D {
       bb.getCenter(O); for (let i = 0; i < 3; i++) { h[i] = (bb.max.getComponent(i) - bb.min.getComponent(i)) / 2; a[i].copy(this.E[i]); }
     }
     for (let i = 0; i < 3; i++) h[i] = Math.max(h[i], 0.08);
-    this.fr = { O, P, a, h, lb, ws };
-    const org = md === 'rotate' ? P : O, sc = this.cam.position.distanceTo(org) * Math.tan(this.cam.fov * Math.PI / 360) * 0.15, R = Math.max(Math.hypot(h[0], h[1], h[2]) * 1.05, 1.15 * sc);
+    const PV = md !== 'rotate' ? P : this.drag ? this.drag.O : (this.pivotFor ? this.pivotFor(P, O) : P);
+    this.fr = { O, P, a, h, lb, ws, PV };
+    const org = md === 'rotate' ? PV : O, sc = this.cam.position.distanceTo(org) * Math.tan(this.cam.fov * Math.PI / 360) * 0.15, R = Math.max(Math.hypot(h[0], h[1], h[2]) * 1.05, 1.15 * sc);
     this.root.matrix.makeBasis(a[0], a[1], a[2]).setPosition(org); this.root.matrixWorldNeedsUpdate = true;
     for (const k in this.sets) this.sets[k].forEach(g => {
       const { ax: i, sg } = g.userData, on = k === md && (!this.drag || g === this.drag.h), hi = g === this.hl || (this.drag && g === this.drag.h);
@@ -663,6 +674,7 @@ class ForjaGizmo extends THREE.Object3D {
       else g.position.copy(this.E[(i + 1) % 3]).multiplyScalar(sg * R);
       g.children.forEach(m => m.material.visible && m.material.color.setHex(hi ? (i === 3 ? 0xffffff : 0xffe14d) : g.userData.col));
     });
+    this.pvDot.visible = md === 'rotate'; this.pvDot.scale.setScalar(sc);
     this.rings.forEach((r, i) => { r.visible = md === 'rotate' && (!this.drag || this.drag.i === i); r.scale.setScalar(R); r.material.color.setHex(this.hl && this.hl.userData.ax === i || this.drag && this.drag.i === i ? 0xffe14d : r.userData.col); });
   }
   updateMatrixWorld(f) { if (this.visible && this.target) this.layout(); super.updateMatrixWorld(f); }
@@ -676,7 +688,7 @@ class ForjaGizmo extends THREE.Object3D {
   lineT(e, O, a) { const r = this.ray(e), w = O.clone().sub(r.origin), b = a.dot(r.direction), den = 1 - b * b; if (den < 1e-3) return null; return (b * r.direction.dot(w) - a.dot(w)) / den; }
   onDown(e) {
     if (e.button !== 0) return; const g = this.pick(e); if (!g) return; e.stopImmediatePropagation(); e.preventDefault();
-    const { ax: i, sg } = g.userData, fr = this.fr, a = (i === 3 ? g.getWorldPosition(new THREE.Vector3()).sub(fr.O) : fr.a[i]).clone().normalize(), O = (this.mode === 'rotate' ? fr.P : fr.O).clone(), d = { fr0: fr, L0: i === 3 ? Math.max(g.getWorldPosition(new THREE.Vector3()).distanceTo(fr.O), 1e-3) : 0, h: g, i, sg, M0: this.target.matrixWorld.clone(), a, O, tot: 0, prev: 0, x0: e.clientX, y0: e.clientY };
+    const { ax: i, sg } = g.userData, fr = this.fr, a = (i === 3 ? g.getWorldPosition(new THREE.Vector3()).sub(fr.O) : fr.a[i]).clone().normalize(), O = (this.mode === 'rotate' ? (fr.PV || fr.P) : fr.O).clone(), d = { fr0: fr, L0: i === 3 ? Math.max(g.getWorldPosition(new THREE.Vector3()).distanceTo(fr.O), 1e-3) : 0, h: g, i, sg, M0: this.target.matrixWorld.clone(), a, O, tot: 0, prev: 0, x0: e.clientX, y0: e.clientY };
     if (this.mode === 'rotate') {
       const r = this.ray(e); d.tan = Math.abs(r.direction.dot(a)) < 0.25; const B = g.getWorldPosition(new THREE.Vector3());
       if (d.tan) { const pr = v => { const p = v.clone().project(this.cam), rc = this.dom.getBoundingClientRect(); return new THREE.Vector2(p.x * rc.width / 2, -p.y * rc.height / 2); }, T = a.clone().cross(B.clone().sub(O)).normalize(), pB = pr(B); d.tdir = pr(B.clone().addScaledVector(T, .1)).sub(pB).normalize(); d.rpx = Math.max(pB.distanceTo(pr(O)), 40); }
@@ -794,7 +806,7 @@ function removeObject(o) {
 }
 function cloneObject(o, parent) {
   const c = createObject(o.userData.kind, { name: o.name, color: o.material ? '#' + o.material.color.getHexString() : null, seg: o.userData.seg, parent });
-  applyX(c, o.userData.base); c.userData.base = capture(c); c.visible = o.visible; c.userData.seg0 = o.userData.seg0; if (o.userData.imgBlock) c.userData.imgBlock = true;
+  applyX(c, o.userData.base); c.userData.base = capture(c); c.visible = o.visible; c.userData.seg0 = o.userData.seg0; if (o.userData.imgBlock) c.userData.imgBlock = true; if (o.userData.src) c.userData.src = o.userData.src; if (o.userData.pv) c.userData.pv = o.userData.pv.slice();
   if (o.isMesh) { c.material.copy(o.material); styleMat(c); if (o.userData.neg) { c.userData.neg = true; negVisual(c); } }
   if (o.isMesh) {
     if (o.userData.edited) { c.geometry.dispose(); c.geometry = o.geometry.clone(); c.userData.edited = true; }
@@ -1435,6 +1447,8 @@ function showHelp() {
     ['Pegar uma parte', 'Selecione o modelo, aperte Tab, depois 3 (faces), B (caixa) e arraste. P separa a parte em outro objeto.'],
     ['Girar no cotovelo', 'Selecione os vértices do cotovelo e use Pivô aqui. Depois escolha o Pai da peça na lista à direita.'],
     ['Suavizar formas', 'O liga a edição proporcional. A roda do mouse muda o raio enquanto você arrasta.'],
+    ['Ramificações', 'Uma peça criada com Unir guarda as peças originais. Selecione a união e clique em Ramificações: as partes aparecem e você clica na que quer soltar. Então aparece o Desunir, que tira só aquela parte da união (a união é refeita sem ela). Desunir tudo devolve todas as peças.'],
+    ['Girar em torno de', 'Na ferramenta Girar, escolha o ponto de giro: Origem da peça (padrão), Centro de massa, Meio entre as pontas ou Ponto escolhido. Para escolher, clique em Escolher ponto e depois no modelo ou no chão. A bolinha amarela mostra onde a peça vai girar.'],
     ['Escalar com simetria', 'Na ferramenta Escalar, marque Lados juntos para que puxar um lado mexa o lado oposto na mesma medida (ou segure Ctrl). O ponto amarelo no meio das três bolas muda todos os lados ao mesmo tempo, mantendo a proporção.'],
     ['Posições salvas', 'Selecione uma ou mais peças, escreva um nome em Posições salvas (painel da direita) e clique em Salvar posição. Mexa à vontade e clique em Voltar para a seleção retornar àquele lugar, com a mesma rotação e escala. Peças unidas viram uma só e funcionam igual.'],
     ['Minhas peças', 'Selecione uma peça (ou várias), escreva um nome em Salvar peça no menu e clique em Salvar peça. Ela aparece em Minhas peças, no menu da esquerda, e vale para qualquer projeto. O × ao lado exclui.'],
@@ -1499,7 +1513,7 @@ function serializeModel() {
     objects: list.map(o => {
       const b = o.userData.base;
       return {
-        name: o.name, kind: o.userData.kind, divisions: o.userData.seg, imgBlock: !!o.userData.imgBlock,
+        name: o.name, kind: o.userData.kind, divisions: o.userData.seg, imgBlock: !!o.userData.imgBlock, src: o.userData.src || null, pv: o.userData.pv || null,
         parent: o.parent === world ? null : o.parent.name, visible: o.visible,
         color: o.isMesh ? '#' + o.material.color.getHexString() : null,
         position: b.p.map(r5), rotationDegrees: q2e(b.q), quaternion: b.q.map(r5), scale: b.s.map(r5),
@@ -1523,7 +1537,7 @@ function restoreModel(m, keepSel) {
   const made = new Map();
   (m.objects || []).forEach(d => {
     const o = createObject(d.kind, { name: d.name, color: d.color, seg: d.divisions || 1, parent: d.parent ? made.get(d.parent) : world });
-    o.name = d.name; if (d.imgBlock) o.userData.imgBlock = true;
+    o.name = d.name; if (d.imgBlock) o.userData.imgBlock = true; if (d.src) o.userData.src = d.src; if (d.pv) o.userData.pv = d.pv;
     o.position.fromArray(d.position); o.quaternion.fromArray(d.quaternion); o.scale.fromArray(d.scale);
     o.userData.base = capture(o); o.visible = d.visible !== false; if (d.negative) { o.userData.neg = true; negVisual(o); }
     if (d.geometry && o.isMesh) {
@@ -1935,7 +1949,7 @@ function toggleNeg() {
   syncProps(true); renderOutliner(); commit();
   toast(on ? 'Peça negativa (vermelha). Selecione ela junto com a peça que quer cortar e clique em Unir.' : 'Voltou a ser peça normal.', 4200);
 }
-function joinSelected() {
+function joinSelected(done) {
   if (S.mode !== 'model') { toast('Una peças no modo Modelar.'); return; }
   const L = S.multi.filter(o => o.isMesh), pos = L.filter(o => !o.userData.neg), ng = L.filter(o => o.userData.neg);
   if (L.length < 2) { toast('Selecione duas ou mais peças. Shift + arrastar no viewport cria uma área de seleção.', 4200); return; }
@@ -1963,9 +1977,17 @@ function joinSelected() {
       if (!texUrl) U = boxUV(P);
       setGeo(r, P, U);
       if (texUrl) { r.userData.texRep = src.userData.texRep || 1; if (src.userData.mat && pos.every(o => o.userData.mat === src.userData.mat)) applyMatTo(r, src.userData.mat, { keepColor: true, rep: r.userData.texRep }); else setTexture(r, texUrl); }
+      try { /* guarda as peças originais para poder Desunir */
+        const ip = par.matrixWorld.clone().invert(), srcs = L.map(o => {
+          const d = partData(o), m = ip.clone().multiply(o.matrixWorld), pp = new THREE.Vector3(), qq = new THREE.Quaternion(), ss = new THREE.Vector3();
+          d.children = []; m.decompose(pp, qq, ss); pp.sub(c); d.rel = 1; d.position = pp.toArray().map(r5); d.quaternion = qq.toArray().map(r5); d.scale = ss.toArray().map(r5); return d;
+        });
+        if (JSON.stringify(srcs).length < 4e5) r.userData.src = srcs;
+      } catch (e) { /* sem como desfazer */ }
       L.forEach(o => { if (o.parent) removeObject(o); });
       select(r); renderTimeline(); commit();
       toast((ng.length ? 'Cortado: ' : 'Unido: ') + (P.length / 9) + ' triângulos (eram ' + n0 + ' depois do corte). Ctrl+Z desfaz.', 4800);
+      if (typeof done === 'function') done(r);
     } catch (err) { toast('Não consegui unir essas peças: ' + (err && err.message || err), 5000); }
   }, 40);
 }
@@ -2340,6 +2362,170 @@ async function openSaves() {
 }
 $('#btnSave').onclick = saveProjectFile;
 $('#btnSaves').onclick = openSaves;
+/* ---------- Desunir ---------- */
+function splitShells(o) {
+  const g = o.geometry, pa = g.attributes.position, ua = g.attributes.uv, ix = g.index, nt = Math.floor((ix ? ix.count : pa.count) / 3);
+  const vid = new Map(), par = [], find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  const vOf = i => { const k = Math.round(pa.getX(i) * 1e4) + ',' + Math.round(pa.getY(i) * 1e4) + ',' + Math.round(pa.getZ(i) * 1e4); let id = vid.get(k); if (id === undefined) { id = par.length; vid.set(k, id); par.push(id); } return id; };
+  const tv = [], idx = t => [0, 1, 2].map(j => ix ? ix.getX(t * 3 + j) : t * 3 + j);
+  for (let t = 0; t < nt; t++) { const a = idx(t).map(vOf); tv.push(a); const r0 = find(a[0]); for (let j = 1; j < 3; j++) { const r = find(a[j]); if (r !== r0) par[r] = r0; } }
+  const groups = new Map(); for (let t = 0; t < nt; t++) { const r = find(tv[t][0]); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t); }
+  if (groups.size < 2 || groups.size > 60) return [];
+  const made = [], par0 = o.parent, v = new THREE.Vector3();
+  groups.forEach(tris => {
+    const P = [], U = [], bb = new THREE.Box3();
+    tris.forEach(t => idx(t).forEach(i => { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); if (ua) U.push(ua.getX(i), ua.getY(i)); bb.expandByPoint(v.set(pa.getX(i), pa.getY(i), pa.getZ(i))); }));
+    const c = bb.getCenter(new THREE.Vector3()); for (let i = 0; i < P.length; i += 3) { P[i] -= c.x; P[i + 1] -= c.y; P[i + 2] -= c.z; }
+    const r = createObject('mesh', { name: o.name, color: '#' + o.material.color.getHexString(), parent: par0 });
+    r.material.copy(o.material); styleMat(r);
+    o.updateMatrix(); r.matrix.copy(o.matrix).multiply(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)); r.matrix.decompose(r.position, r.quaternion, r.scale); r.userData.base = capture(r);
+    setGeo(r, P, ua ? U : boxUV(P));
+    if (o.userData.texData) { r.userData.texRep = o.userData.texRep || 1; if (o.userData.mat) r.userData.mat = o.userData.mat; setTexture(r, o.userData.texData); }
+    made.push(r);
+  });
+  return made;
+}
+function unjoinSel() {
+  if (S.mode !== 'model' || S.edit) { toast('Desuna no modo Modelar, fora do modo de edição.'); return; }
+  const L = S.multi.filter(o => o.isMesh && o.parent); if (!L.length) { toast('Selecione uma peça unida primeiro.'); return; }
+  const out = []; let viaShell = false;
+  L.forEach(o => {
+    const par = o.parent; let made = [];
+    if (o.userData.src && o.userData.src.length) made = o.userData.src.map(d => { const c = partBuild(srcPar(o, d), par); c.userData.base = capture(c); return c; });
+    else { made = splitShells(o); viaShell = viaShell || made.length > 0; }
+    if (!made.length) return;
+    [...o.children].forEach(ch => { if (ch.userData.id) { par.attach(ch); ch.userData.base = capture(ch); } });
+    removeObject(o); out.push(...made);
+  });
+  if (!out.length) { toast('Não há união para desfazer nessa seleção. Só dá para desunir peças criadas com Unir, ou peças com partes soltas.', 5200); return; }
+  selectMany(out); renderOutliner(); renderTimeline(); commit();
+  toast(out.length + ' peças soltas' + (viaShell ? ' (separei as partes que não se tocam)' : '') + '. Ctrl+Z desfaz.', 4200);
+}
+/* ---------- Ramificações: escolher uma parte de uma união ---------- */
+function srcMat(d) { return new THREE.Matrix4().compose(new THREE.Vector3().fromArray(d.position), new THREE.Quaternion().fromArray(d.quaternion), new THREE.Vector3().fromArray(d.scale)); }
+function srcRel(u, d) { const m = srcMat(d); if (d.rel) return m; u.updateMatrix(); return u.matrix.clone().invert().multiply(m); }
+function srcPar(u, d) {
+  u.updateMatrix(); const m = u.matrix.clone().multiply(srcRel(u, d)), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); m.decompose(p, q, sc);
+  return Object.assign({}, d, { position: p.toArray().map(r5), quaternion: q.toArray().map(r5), scale: sc.toArray().map(r5) });
+}
+function ramFree(R) { if (R.group) { R.group.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); R.obj.remove(R.group); R.group = null; } }
+function ramBuild() {
+  const R = S.ram, u = R.obj; ramFree(R);
+  const grp = new THREE.Group(); R.group = grp; R.ghosts = []; u.add(grp);
+  u.userData.src.forEach((d, i) => {
+    let g;
+    if (d.geometry) { g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.geometry.position, 3)); if (d.geometry.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.geometry.uv, 2)); g.computeVertexNormals(); }
+    else g = geomFor(d.kind, d.divisions || 1);
+    const neg = !!d.negative, sel = R.sel === i;
+    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(neg ? '#ff4a4a' : (d.color || '#8fa3c4')), roughness: 0.65, metalness: 0.05, side: THREE.DoubleSide, transparent: neg, opacity: neg ? 0.45 : 1, flatShading: !!S.flat });
+    if (sel) mat.emissive.setHex(0x7a5c00);
+    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.matrix.copy(srcRel(u, d)); m.matrixWorldNeedsUpdate = true; m.userData.ramIdx = i; grp.add(m); R.ghosts.push(m);
+    if (sel) { const ln = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), new THREE.LineBasicMaterial({ color: 0xffe14d, depthTest: false })); ln.renderOrder = 999; ln.raycast = () => {}; m.add(ln); }
+  });
+  u.updateMatrixWorld(true);
+}
+function updRamBtn() { const u = S.sel; $('#pRam').hidden = !(u && S.multi.length === 1 && u.userData.src && u.userData.src.length); $('#pRam').textContent = S.ram ? 'Fechar ramificações' : 'Ramificações'; }
+function renderRamSec() {
+  const R = S.ram, sec = $('#ramSec'); sec.hidden = !R; updRamBtn(); if (!R) return;
+  const box = $('#ramList'); box.innerHTML = '';
+  R.obj.userData.src.forEach((d, i) => box.append(h('button', { class: 'btn small' + (R.sel === i ? ' primary' : ''), style: 'margin:0 4px 4px 0', text: d.name + (d.negative ? ' (corte)' : ''), onclick: () => { R.sel = i; ramBuild(); renderRamSec(); } })));
+  const bt = $('#ramDetach'); bt.hidden = R.sel == null; if (R.sel != null) bt.textContent = 'Desunir "' + R.obj.userData.src[R.sel].name + '"';
+}
+function enterRam() {
+  if (S.ram) { exitRam(); return; }
+  const u = S.sel;
+  if (!u || S.multi.length !== 1 || !u.isMesh || !(u.userData.src && u.userData.src.length)) { toast('Selecione uma peça criada com Unir. Uniões feitas antes desta versão não guardam as peças originais.', 5200); return; }
+  if (S.mode !== 'model' || S.edit) { toast('Use as ramificações no modo Modelar, fora do modo de edição.'); return; }
+  S.ram = { obj: u, sel: null, ghosts: [], group: null, vis: u.material.visible };
+  u.material.visible = false; ramBuild(); renderRamSec(); toast('Clique numa das partes para escolher. Aí aparece o Desunir.', 4200);
+}
+function exitRam() {
+  const R = S.ram; if (!R) return; S.ram = null; ramFree(R);
+  if (R.obj.material) R.obj.material.visible = R.vis !== false;
+  renderRamSec();
+}
+function ramDetach() {
+  const R = S.ram; if (!R || R.sel == null) return;
+  const u = R.obj, k = R.sel, par = u.parent, src = u.userData.src, name = u.name; exitRam();
+  const made = src.map(d => { const c = partBuild(srcPar(u, d), par); c.userData.base = capture(c); return c; });
+  [...u.children].forEach(ch => { if (ch.userData.id) { par.attach(ch); ch.userData.base = capture(ch); } });
+  removeObject(u);
+  const det = made[k], rest = made.filter((_, i) => i !== k);
+  if (rest.length < 2) { selectMany(made, det); renderOutliner(); renderTimeline(); commit(); toast('Peças soltas. Ctrl+Z desfaz.', 3600); return; }
+  selectMany(rest);
+  joinSelected(r => { r.name = uniqueName(name, r); select(det); renderOutliner(); renderTimeline(); commit(); toast('"' + det.name + '" saiu da união. Ctrl+Z desfaz.', 4200); });
+}
+$('#pRam').onclick = enterRam; $('#ramExit').onclick = exitRam; $('#ramDetach').onclick = ramDetach;
+$('#ramAll').onclick = () => { if (!S.ram) return; exitRam(); unjoinSel(); };
+let ramDown = null;
+vp.addEventListener('pointerdown', e => { ramDown = S.ram && e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; }, true);
+vp.addEventListener('pointerup', e => {
+  const d = ramDown; ramDown = null; if (!d || !S.ram || e.button !== 0 || transform.axis) return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.t > 500) return;
+  const r = renderer.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
+  rc.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  S.ram.obj.updateMatrixWorld(true);
+  const hit = rc.intersectObjects(S.ram.ghosts, false)[0]; if (!hit) return;
+  e.stopPropagation(); S.ram.sel = hit.object.userData.ramIdx; ramBuild(); renderRamSec();
+}, true);
+(function ramWatch() {
+  requestAnimationFrame(ramWatch); const R = S.ram;
+  if (R && (S.edit || S.mode !== 'model' || S.sel !== R.obj || S.multi.length !== 1 || !R.obj.parent)) exitRam();
+})();
+
+/* ---------- ponto de giro (rotação) ---------- */
+function meshCom(o) {
+  const g = o.geometry, pa = g.attributes.position; if (!pa || pa.count < 3) return null;
+  const key = g.uuid + ':' + pa.version + ':' + pa.count + ':' + (g.index ? g.index.count : 0);
+  if (g.userData.comK === key) return g.userData.com;
+  const ix = g.index, n = ix ? ix.count : pa.count, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), cr = new THREE.Vector3(), r0 = new THREE.Vector3().fromBufferAttribute(pa, ix ? ix.getX(0) : 0);
+  const cv = new THREE.Vector3(), ca = new THREE.Vector3(), t = new THREE.Vector3(); let V = 0, Ar = 0;
+  for (let i = 0; i + 2 < n; i += 3) {
+    A.fromBufferAttribute(pa, ix ? ix.getX(i) : i).sub(r0); B.fromBufferAttribute(pa, ix ? ix.getX(i + 1) : i + 1).sub(r0); C.fromBufferAttribute(pa, ix ? ix.getX(i + 2) : i + 2).sub(r0);
+    const v = A.dot(cr.crossVectors(B, C)) / 6; V += v; t.copy(A).add(B).add(C); cv.addScaledVector(t, v / 4);
+    const ar = cr.crossVectors(B.clone().sub(A), C.clone().sub(A)).length() / 2; Ar += ar; ca.addScaledVector(t, ar / 3);
+  }
+  let res;
+  if (Ar > 0 && Math.abs(V) > 1e-6 * Math.pow(Ar, 1.5)) res = { c: cv.divideScalar(V).add(r0), w: Math.abs(V) };
+  else if (Ar > 0) res = { c: ca.divideScalar(Ar).add(r0), w: Ar * 0.01 };
+  else res = null;
+  g.userData.comK = key; g.userData.com = res; return res;
+}
+function massCenter(t) {
+  if (!t) return null; const roots = t === gpivot ? selRoots() : [t], acc = new THREE.Vector3(), w = new THREE.Vector3(); let W = 0;
+  roots.forEach(r => r.traverse(o => {
+    if (!o.isMesh || !o.userData.id || o.userData.neg || !o.geometry || !o.visible) return;
+    const m = meshCom(o); if (!m) return; const wt = Math.max(m.w, 1e-9) * Math.abs(o.matrixWorld.determinant());
+    w.copy(m.c).applyMatrix4(o.matrixWorld); acc.addScaledVector(w, wt); W += wt;
+  }));
+  return W > 0 ? acc.divideScalar(W) : null;
+}
+transform.pivotFor = (P, O) => {
+  const t = transform.target, m = S.rotPivot || 'origin'; if (!t) return P;
+  if (m === 'ends') return O;
+  if (m === 'mass') return massCenter(t) || O;
+  if (m === 'custom') { if (t === gpivot) return S.pvMulti ? S.pvMulti.clone() : P; const pv = t.userData && t.userData.pv; return pv ? t.localToWorld(new THREE.Vector3().fromArray(pv)) : P; }
+  return P;
+};
+try { S.rotPivot = localStorage.getItem('forja.pv') || 'origin'; } catch (e) { S.rotPivot = 'origin'; }
+if (!['origin', 'mass', 'ends', 'custom'].includes(S.rotPivot)) S.rotPivot = 'origin';
+$('#gzPv').value = S.rotPivot;
+function setPivMode(m) { S.rotPivot = m; $('#gzPv').value = m; try { localStorage.setItem('forja.pv', m); } catch (e) { /* ok */ } }
+$('#gzPv').onchange = e => { setPivMode(e.target.value); if (e.target.value === 'custom' && !(S.sel && S.sel.userData.pv) && !S.pvMulti) toast('Clique em Escolher ponto e depois no modelo ou no chão.', 4200); };
+$('#gzPvPick').onclick = () => { if (!S.sel || S.edit) { toast('Selecione uma peça primeiro (fora do modo de edição).'); return; } S.pickPv = true; vp.style.cursor = 'crosshair'; toast('Clique no modelo ou no chão para marcar o ponto de giro.', 4200); };
+vp.addEventListener('pointerdown', ev => {
+  if (!S.pickPv || ev.button !== 0) return;
+  ev.stopPropagation(); ev.preventDefault(); S.pickPv = false; vp.style.cursor = '';
+  const sw = c => c.stopPropagation(); vp.addEventListener('click', sw, { capture: true, once: true }); setTimeout(() => vp.removeEventListener('click', sw, true), 500);
+  const r = renderer.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
+  rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera); world.updateMatrixWorld(true);
+  const hit = rc.intersectObjects(objs().filter(o => o.isMesh && visibleDeep(o)), false)[0];
+  const pt = hit ? hit.point.clone() : rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  if (!pt || !S.sel) { toast('Não achei um ponto aí. Clique no modelo ou no chão.'); return; }
+  if (S.multi.length > 1) S.pvMulti = pt.clone(); else { S.sel.updateWorldMatrix(true, false); S.sel.userData.pv = S.sel.worldToLocal(pt.clone()).toArray().map(r5); }
+  setPivMode('custom'); commit(); toast('Ponto de giro marcado (bolinha amarela). Escolha outro modo no menu para voltar ao normal.', 4200);
+}, true);
+
 try { S.symScale = localStorage.getItem('forja.sym') === '1'; } catch (e) { S.symScale = false; }
 $('#gzSym').checked = !!S.symScale;
 $('#gzSym').onchange = e => { S.symScale = e.target.checked; try { localStorage.setItem('forja.sym', S.symScale ? '1' : '0'); } catch (err) { /* ok */ } };
@@ -2371,14 +2557,14 @@ function renderPosSec() {
     h('button', { class: 'btn small primary', text: 'Voltar', title: 'Leva a seleção de volta para esta posição', onclick: () => goPose(ps) }),
     h('button', { class: 'btn small danger', text: '×', title: 'Apagar esta posição', 'aria-label': 'Apagar ' + ps.name, onclick: () => { S.poses.splice(S.poses.indexOf(ps), 1); renderPosSec(); commit(); } }))));
 }
-{ const _sp = syncProps; syncProps = function (full) { _sp(full); if (full !== false) renderPosSec(); }; }
+{ const _sp = syncProps; syncProps = function (full) { _sp(full); if (full !== false) { renderPosSec(); updRamBtn(); } }; }
 $('#posSave').onclick = savePose;
 $('#posName').addEventListener('keydown', e => { if (e.key === 'Enter') savePose(); });
 
 /* ---------- minhas peças (menu da esquerda) ---------- */
 function partData(o) {
   const b = o.userData.base, d = {
-    name: o.name, kind: o.userData.kind, divisions: o.userData.seg, imgBlock: !!o.userData.imgBlock,
+    name: o.name, kind: o.userData.kind, divisions: o.userData.seg, imgBlock: !!o.userData.imgBlock, src: o.userData.src || null, pv: o.userData.pv || null,
     color: o.isMesh ? '#' + o.material.color.getHexString() : null, visible: o.visible,
     position: b.p.map(r5), quaternion: b.q.map(r5), scale: b.s.map(r5),
     geometry: o.userData.edited ? { position: Array.from(o.geometry.attributes.position.array, r5), uv: o.geometry.attributes.uv ? Array.from(o.geometry.attributes.uv.array, r5) : null } : null,
@@ -2391,7 +2577,7 @@ function partData(o) {
 function partBuild(d, parent) {
   const o = createObject(d.kind, { name: d.name, color: d.color, seg: d.divisions || 1, parent });
   o.position.fromArray(d.position); o.quaternion.fromArray(d.quaternion); o.scale.fromArray(d.scale);
-  o.userData.base = capture(o); o.visible = d.visible !== false; if (d.imgBlock) o.userData.imgBlock = true;
+  o.userData.base = capture(o); o.visible = d.visible !== false; if (d.imgBlock) o.userData.imgBlock = true; if (d.src) o.userData.src = d.src; if (d.pv) o.userData.pv = d.pv;
   if (d.negative) { o.userData.neg = true; negVisual(o); }
   if (d.geometry && o.isMesh) {
     const g = new THREE.BufferGeometry();
